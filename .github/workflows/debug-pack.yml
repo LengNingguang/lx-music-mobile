@@ -1,0 +1,43 @@
+name: Build Debug APK
+
+# Unsigned-secret route: assembleDebug uses the bundled debug.keystore, so this
+# builds a standalone installable APK on a fork WITHOUT any KEYSTORE_* secrets.
+# debuggableVariants=[] in android/app/build.gradle makes debug bundle JS + Hermes.
+# Trigger manually (Actions tab) or by pushing to the mod-debug branch. Pushing to
+# master would also fire release.yml, which needs signing secrets and would fail.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - mod-debug
+
+jobs:
+  Android:
+    name: Android Debug
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out git repository
+        uses: actions/checkout@v4
+
+      - name: Setup Env
+        uses: ./.github/actions/setup
+
+      - name: Build Debug APK
+        env:
+          DISABLE_SVG: 1
+        shell: bash
+        run: |
+          cd android
+          ./gradlew assembleDebug --no-daemon
+
+      - name: List APK outputs
+        shell: bash
+        run: ls -la android/app/build/outputs/apk/debug/
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lx-music-mobile-debug-apks
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

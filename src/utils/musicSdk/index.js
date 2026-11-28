@@ -2,6 +2,8 @@ import kw from './kw'
 import kg from './kg'
 import tx from './tx'
 import wy from './wy'
+import wy_radio from './wy_radio'
+import bili from './bili'
 import mg from './mg'
 // import bd from './bd'
 import xm from './xm'
@@ -28,6 +30,14 @@ const sources = {
       id: 'wy',
     },
     {
+      name: '网易电台',
+      id: 'wy_radio',
+    },
+    {
+      name: '哔哩哔哩',
+      id: 'bili',
+    },
+    {
       name: '咪咕音乐',
       id: 'mg',
     },
@@ -40,6 +50,11 @@ const sources = {
   kg,
   tx,
   wy,
+  // Search-first sources: typed as platform modules so the musicSdk[source] union
+  // keeps getLyric/leaderboard/songList/hotSearch; runtime capability gating
+  // (optional chains in the stores) still skips what they do not implement.
+  wy_radio: /** @type {typeof wy} */ (/** @type {unknown} */ (wy_radio)),
+  bili: /** @type {typeof wy} */ (/** @type {unknown} */ (bili)),
   mg,
   // bd,
   xm,
