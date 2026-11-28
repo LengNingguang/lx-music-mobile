@@ -47,7 +47,12 @@ export default {
       const p = { search_type: 'video', keyword: str, page, pagesize: limit || 30, web_location: 1430650 }
       const q = sign(p)
       return httpFetch('https://api.bilibili.com/x/web-interface/wbi/search/type?' + q, { headers: Object.assign({}, BILI_H, { Cookie: cookie }), timeout: 15000 }).promise
-    }).then(({ body }) => (body && body.data && body.data.result) || [])
+    }).then(({ body }) => {
+      if (body && (body.code === -412 || body.code === 429 || /too many|请求被拦截|风控/.test(body.message || ''))) {
+        const e = new Error('bili rate limited'); e.rateLimited = true; throw e
+      }
+      return (body && body.data && body.data.result) || []
+    })
   },
   handleResult(rawList) {
     if (!rawList) return []
@@ -82,7 +87,8 @@ export default {
       this.allPage = 1
       return { list, allPage: this.allPage, limit: this.limit, total: this.total, source: 'bili' }
     }).catch(err => {
-      if (retryNum < 3) return this.search(str, page, limit, retryNum)
+      if (err && err.rateLimited) throw new Error('请求过于频繁，B站已限流，请稍后再试')
+      if (retryNum < 3) return new Promise(resolve => setTimeout(resolve, 800 * retryNum)).then(() => this.search(str, page, limit, retryNum))
       throw err
     })
   },

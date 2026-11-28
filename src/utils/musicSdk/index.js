@@ -9,6 +9,7 @@ import mg from './mg'
 import xm from './xm'
 import { supportQuality } from './api-source'
 import { versionChars } from './versionChars'
+import { applySearchGuard } from './searchGuard'
 
 
 const sources = {
@@ -59,6 +60,7 @@ const sources = {
   // bd,
   xm,
 }
+applySearchGuard(sources)
 export default {
   ...sources,
   supportQuality,
