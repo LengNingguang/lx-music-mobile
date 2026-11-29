@@ -1,4 +1,5 @@
 import { httpFetch } from '../../request'
+import { getView } from './view'
 
 // bili 字幕走弹幕端点 /x/v2/dm/view（匿名可用，不同于登录墙的 /x/player/wbi/v2）
 const BILI_H = {
@@ -37,11 +38,13 @@ const pickTrack = subtitles => subtitles.find(s => /zh/i.test(s.lan || '')) || s
 export default (songmid) => {
   const requestObj = {}
   requestObj.promise = (async() => {
-    const bvid = songmid
-    if (!bvid || !/^BV/i.test(String(bvid))) throw new Error('bili lyric: no bvid')
-    const { body: vb } = await httpFetch(`https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`, { headers: BILI_H, timeout: 12000 }).promise
-    const aid = vb && vb.data && vb.data.aid
-    const cid = vb && vb.data && vb.data.cid
+    const raw = String(songmid || '')
+    const m = /^(BV[0-9A-Za-z]+)_(\d+)$/.exec(raw)
+    const bvid = m ? m[1] : raw
+    if (!/^BV[0-9A-Za-z]+$/.test(bvid)) throw new Error('bili lyric: no bvid')
+    const data = await getView(bvid)
+    const aid = data.aid
+    const cid = m ? Number(m[2]) : data.cid
     if (!aid || !cid) throw new Error('bili lyric: no aid/cid')
     const { body: dm } = await httpFetch(`https://api.bilibili.com/x/v2/dm/view?aid=${aid}&oid=${cid}&type=1`, { headers: BILI_H, timeout: 12000 }).promise
     const subtitles = (dm && dm.data && dm.data.subtitle && dm.data.subtitle.subtitles) || []

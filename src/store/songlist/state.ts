@@ -115,7 +115,8 @@ const state: InitState = {
 
 for (const source of music.sources) {
   const songList = music[source.id as Source]?.songList
-  if (!songList) continue
+  // 歌单广场需要浏览接口；搜索型歌单源（仅有 search/getListDetail）只进搜索页
+  if (!songList?.getList || !songList.getTags) continue
   state.sources.push(source.id as Source)
   state.sortList[source.id as Source] = songList.sortList as SortInfo[]
 }

@@ -10,26 +10,31 @@ const isRateLimitErr = err => {
   return /频繁|限流|冷却|too many|rate.?limit|风控|拦截|406|429|2001|搜索失败/i.test(String(err.message || err))
 }
 
+const guardSearch = (target, id, name) => {
+  if (!target || typeof target.search !== 'function' || target.__searchGuarded) return
+  target.__searchGuarded = true
+  const orig = target.search.bind(target)
+  const st = state[id] || (state[id] = { last: 0, cooldownUntil: 0 })
+  target.search = (str, page, limit, retryNum = 0) => {
+    if (retryNum) return orig(str, page, limit, retryNum)
+    const now = Date.now()
+    if (now < st.cooldownUntil) {
+      return Promise.reject(new Error(`「${name}」搜索冷却中，请 ${Math.ceil((st.cooldownUntil - now) / 1000)} 秒后再试`))
+    }
+    const wait = Math.max(0, st.last + MIN_INTERVAL - now)
+    st.last = now + wait
+    const exec = () => orig(str, page, limit).catch(err => {
+      if (isRateLimitErr(err)) st.cooldownUntil = Date.now() + COOLDOWN
+      throw err
+    })
+    return wait > 0 ? new Promise(resolve => setTimeout(resolve, wait)).then(exec) : exec()
+  }
+}
+
 export const applySearchGuard = sources => {
   for (const { id, name } of sources.sources) {
-    const ms = sources[id] && sources[id].musicSearch
-    if (!ms || typeof ms.search !== 'function' || ms.__searchGuarded) continue
-    ms.__searchGuarded = true
-    const orig = ms.search.bind(ms)
-    const st = state[id] || (state[id] = { last: 0, cooldownUntil: 0 })
-    ms.search = (str, page, limit, retryNum = 0) => {
-      if (retryNum) return orig(str, page, limit, retryNum)
-      const now = Date.now()
-      if (now < st.cooldownUntil) {
-        return Promise.reject(new Error(`「${name}」搜索冷却中，请 ${Math.ceil((st.cooldownUntil - now) / 1000)} 秒后再试`))
-      }
-      const wait = Math.max(0, st.last + MIN_INTERVAL - now)
-      st.last = now + wait
-      const exec = () => orig(str, page, limit).catch(err => {
-        if (isRateLimitErr(err)) st.cooldownUntil = Date.now() + COOLDOWN
-        throw err
-      })
-      return wait > 0 ? new Promise(resolve => setTimeout(resolve, wait)).then(exec) : exec()
-    }
+    // 歌曲搜索与歌单搜索共用同一平台的节流/冷却，避免两边同时打上游
+    guardSearch(sources[id] && sources[id].musicSearch, id, name)
+    guardSearch(sources[id] && sources[id].songList, id, name)
   }
 }
