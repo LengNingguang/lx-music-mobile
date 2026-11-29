@@ -55,6 +55,8 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
       album,
       artwork,
       userAgent: defaultUserAgent,
+      // bili upos 音频节点需 Referer 才放行，mcdn 节点不需要；桌面端由 main.ts webRequest 注入，移动端在此注入
+      headers: typeof url === 'string' && /bilivideo\.(com|cn)/i.test(url) ? { Referer: 'https://www.bilibili.com/' } : undefined,
       musicId: mInfo.id,
       lyric,
       // original: { ...musicInfo },
