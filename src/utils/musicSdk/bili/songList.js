@@ -1,9 +1,11 @@
 import { formatPlayCount, formatPlayTime } from '../../index'
+import { httpFetch } from '../../request'
 import { getView } from './view'
-import { searchRaw } from './wbi'
+import { BILI_H, getCookie, searchRaw } from './wbi'
 
 // 与移动端详情分页器 LIST_LOAD_LIMIT=30 对齐，避免移动端二次切块
 const PAGE_SIZE = 30
+const BATCH_URL = 'https://api.bilibili.com/x/v3/fav/resource/infos?platform=web&resources='
 
 const stripHtml = str => String(str == null ? '' : str).replace(/<[^>]+>/g, '')
 const fixPic = str => {
@@ -24,19 +26,50 @@ const mapCard = s => {
   }
 }
 
+const isRateLimited = body => body && (body.code === -412 || body.code === -799 || body.code === 429 || /too many|请求被拦截|风控|频繁/.test(body.message || ''))
+
+const getPageCounts = async(aids) => {
+  const ids = [...new Set(aids.map(a => Number(a)).filter(a => Number.isInteger(a) && a > 0))]
+  if (!ids.length) return null
+  try {
+    const { body } = await httpFetch(BATCH_URL + ids.map(a => `${a}:2`).join(','), {
+      headers: Object.assign({}, BILI_H, { Cookie: await getCookie() }),
+      timeout: 8000,
+    }).promise
+    if (isRateLimited(body)) {
+      const e = new Error('bili rate limited')
+      e.rateLimited = true
+      throw e
+    }
+    const data = body && (Array.isArray(body.data) ? body.data : (body.data && body.data.medias))
+    if (!Array.isArray(data)) return null
+    const map = new Map()
+    data.forEach(item => {
+      const pages = Number(item && item.page)
+      if (item && item.id && pages > 0) map.set(String(item.id), pages)
+    })
+    // 无任何有效 page 视为接口异常，降级为不过滤
+    return map.size ? map : null
+  } catch (err) {
+    if (err && err.rateLimited) throw err
+    return null
+  }
+}
+
 export default {
   limit: 30,
 
-  search(str, page = 1, limit = this.limit) {
-    return searchRaw(str, page, limit).then(({ list, total }) => {
-      const cards = list.filter(s => s && s.bvid).map(mapCard)
-      return {
-        list: cards,
-        limit,
-        total: Math.max(cards.length, total),
-        source: 'bili',
-      }
-    })
+  async search(str, page = 1, limit = this.limit) {
+    const { list, total } = await searchRaw(str, page, limit)
+    const valid = list.filter(s => s && s.bvid)
+    const pageCounts = valid.length ? await getPageCounts(valid.map(s => s.aid)) : null
+    const cards = (pageCounts ? valid.filter(s => (pageCounts.get(String(s.aid)) || 0) > 1) : valid).map(mapCard)
+    return {
+      list: cards,
+      limit,
+      total: Math.max(cards.length, total),
+      source: 'bili',
+    }
   },
 
   async getListDetail(bvid, page = 1) {

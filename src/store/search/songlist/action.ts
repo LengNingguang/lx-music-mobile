@@ -67,8 +67,9 @@ const setList = (datas: SearchResult, page: number, text: string): ListInfoItem[
   // console.log(datas.source, datas.list)
   let listInfo = state.listInfos[datas.source]!
   listInfo.list = page == 1 ? datas.list : [...listInfo.list, ...datas.list]
-  if (page > 1 && !datas.list.length) {
-    // 空页即该源已无更多：收敛总数并标记结束，避免 total=limit*page 被无限抬高、滚底反复发空请求
+  if (!datas.list.length) {
+    // 空页即该源已无更多：收敛总数并标记结束（含首页空——bili 单P过滤后首页可能全被滤掉，
+    // 但 total 仍取上游 numResults>0，若不标记 end，UI 会因 list 空把 page 算回 1 而无限重发首页）
     listInfo.total = listInfo.list.length
     state.maxPages[datas.source] = page
   } else {

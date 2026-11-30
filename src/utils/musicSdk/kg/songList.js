@@ -19,6 +19,10 @@ export default {
   _requestObj_list: null,
   _requestObj_listRecommend: null,
   listDetailLimit: 10000,
+  detailPageSize: 100,
+  detailCache: new Map(),
+  detailCacheTTL: 10 * 60 * 1000,
+  detailCacheMax: 20,
   currentTagInfo: {
     id: undefined,
     info: undefined,
@@ -727,13 +731,41 @@ export default {
     return this.getUserListDetailByLink(body, link)
   },
 
-  async getListDetail(id, page) { // 获取歌曲列表内的音乐
+  // 获取歌曲列表内的音乐（内部取全量后按 detailPageSize 本地切分）
+  async getListDetail(id, page = 1) {
+    const key = id.toString()
+    const full = await this._getFullListDetailCached(key, page === 1)
+    const limit = this.detailPageSize
+    const start = (page - 1) * limit
+    return {
+      ...full,
+      list: full.list.slice(start, start + limit),
+      page,
+      limit,
+      total: full.list.length,
+    }
+  },
+  _getFullListDetailCached(id, isRefresh) {
+    const cached = this.detailCache.get(id)
+    if (!isRefresh && cached && Date.now() - cached.time < this.detailCacheTTL) return cached.promise
+    if (!this.detailCache.has(id) && this.detailCache.size >= this.detailCacheMax) {
+      this.detailCache.delete(this.detailCache.keys().next().value)
+    }
+    const entry = { time: Date.now(), promise: null }
+    entry.promise = this._getFullListDetail(id).catch(err => {
+      if (this.detailCache.get(id) === entry) this.detailCache.delete(id)
+      throw err
+    })
+    this.detailCache.set(id, entry)
+    return entry.promise
+  },
+  async _getFullListDetail(id) {
     id = id.toString()
     if (id.includes('special/single/')) {
       id = id.replace(this.regExps.listDetailLink, '$1')
     } else if (/https?:/.test(id)) {
       // fix https://www.kugou.com/songlist/xxx/?uid=xxx&chl=qq_client&cover=http%3A%2F%2Fimge.kugou.com%xxx.jpg&iszlist=1
-      return this.getUserListDetail(id.replace(/^.*?http/, 'http'), page)
+      return this.getUserListDetail(id.replace(/^.*?http/, 'http'), 1)
     } else if (/^\d+$/.test(id)) {
       return this.getUserListDetailByCode(id)
     } else if (id.startsWith('id_')) {
@@ -741,7 +773,7 @@ export default {
     }
     // if ((/[?&:/]/.test(id))) id = id.replace(this.regExps.listDetailLink, '$1')
 
-    return this.getListDetailBySpecialId(id, page)
+    return this.getListDetailBySpecialId(id, 1)
   },
   filterData(rawList) {
     // console.log(rawList)

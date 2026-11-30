@@ -8,6 +8,10 @@ export default {
   _requestObj_list: null,
   limit_list: 36,
   limit_song: 100000,
+  detailPageSize: 100,
+  detailCache: new Map(),
+  detailCacheTTL: 10 * 60 * 1000,
+  detailCacheMax: 20,
   successCode: 0,
   sortList: [
     {
@@ -300,8 +304,35 @@ export default {
       },
     }
   },
-  // 获取歌曲列表内的音乐
-  async getListDetail(id, tryNum = 0) {
+  // 获取歌曲列表内的音乐（上游一次返回全量，这里按 detailPageSize 本地切分）
+  async getListDetail(id, page = 1) {
+    const key = id.toString()
+    const full = await this._getFullListDetailCached(key, page === 1)
+    const limit = this.detailPageSize
+    const start = (page - 1) * limit
+    return {
+      ...full,
+      list: full.list.slice(start, start + limit),
+      page,
+      limit,
+      total: full.list.length,
+    }
+  },
+  _getFullListDetailCached(id, isRefresh) {
+    const cached = this.detailCache.get(id)
+    if (!isRefresh && cached && Date.now() - cached.time < this.detailCacheTTL) return cached.promise
+    if (!this.detailCache.has(id) && this.detailCache.size >= this.detailCacheMax) {
+      this.detailCache.delete(this.detailCache.keys().next().value)
+    }
+    const entry = { time: Date.now(), promise: null }
+    entry.promise = this._getFullListDetail(id).catch(err => {
+      if (this.detailCache.get(id) === entry) this.detailCache.delete(id)
+      throw err
+    })
+    this.detailCache.set(id, entry)
+    return entry.promise
+  },
+  async _getFullListDetail(id, tryNum = 0) {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
 
     id = await this.getListId(id)
@@ -314,13 +345,13 @@ export default {
     })
     const { body } = await requestObj_listDetail.promise
 
-    if (body.code !== this.successCode) return this.getListDetail(id, ++tryNum)
+    if (body.code !== this.successCode) return this._getFullListDetail(id, ++tryNum)
     if (body.subcode !== this.successCode || !body.cdlist) return this.getListDetail2(id)
     const cdlist = body.cdlist[0]
     return {
       list: this.filterListDetail(cdlist.songlist),
       page: 1,
-      limit: cdlist.songlist.length + 1,
+      limit: this.limit_song,
       total: cdlist.songlist.length,
       source: 'tx',
       info: {

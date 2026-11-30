@@ -56,7 +56,8 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
       artwork,
       userAgent: defaultUserAgent,
       // bili upos 音频节点需 Referer 才放行，mcdn 节点不需要；桌面端由 main.ts webRequest 注入，移动端在此注入
-      headers: typeof url === 'string' && /bilivideo\.(com|cn)/i.test(url) ? { Referer: 'https://www.bilibili.com/' } : undefined,
+      // 锚定主机段（与桌面 download.ts 的 hostname 判定一致），避免查询串/路径含 bilivideo 子串时误向第三方发 Referer
+      headers: typeof url === 'string' && /^https?:\/\/(?:[^/?#]*\.)?bilivideo\.(com|cn)(?=[/:?#]|$)/i.test(url) ? { Referer: 'https://www.bilibili.com/' } : undefined,
       musicId: mInfo.id,
       lyric,
       // original: { ...musicInfo },

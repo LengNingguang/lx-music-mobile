@@ -36,6 +36,11 @@ export const init = async() => {
   }
 }
 
+export const getCookie = async() => {
+  await init()
+  return cookie
+}
+
 export const sign = params => {
   params.wts = Math.floor(Date.now() / 1000)
   const q = Object.keys(params).sort().map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]).replace(/[!'()*]/g, ''))}`).join('&')
@@ -56,6 +61,13 @@ export const searchRaw = async(str, page, limit) => {
   const { body } = await httpFetch('https://api.bilibili.com/x/web-interface/wbi/search/type?' + q, { headers: Object.assign({}, BILI_H, { Cookie: cookie }), timeout: 15000 }).promise
   if (body && (body.code === -412 || body.code === -799 || body.code === 429 || /too many|请求被拦截|风控|频繁/.test(body.message || ''))) {
     const e = new Error('bili rate limited'); e.rateLimited = true; throw e
+  }
+  if (body && body.code !== 0) {
+    // 非限流错误码（如 -403 签名失效）不能静默返回空列表，否则用户只见"无结果"而无报错；
+    // -403 时清空 mixinKey，下次调用重新 init 拉取轮换后的密钥
+    // eslint-disable-next-line require-atomic-updates
+    if (body.code === -403) mixinKey = null
+    throw new Error(`bili search failed: ${body.code} ${body.message || ''}`)
   }
   const list = (body && body.data && body.data.result) || []
   return {
