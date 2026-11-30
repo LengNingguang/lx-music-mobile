@@ -62,7 +62,7 @@ const mapProgram = program => {
   }
 }
 
-const isRateLimited = (statusCode, body) => statusCode === 429 || (body && (body.code === 406 || body.code === 429))
+const isRateLimited = (statusCode, body) => statusCode === 406 || statusCode === 429 || (body && (body.code === 406 || body.code === 429))
 const rateLimitError = () => {
   const err = new Error('too many requests')
   err.rateLimited = true
@@ -122,7 +122,7 @@ export default {
   getListDetail(rawId, page = 1, tryNum = 0) {
     const id = String(rawId == null ? '' : rawId).trim()
     if (!/^\d+$/.test(id)) return Promise.reject(new Error('wy_radio: bad radio id'))
-    const currentPage = Math.max(1, Number(page) || 1)
+    const currentPage = Math.max(1, Math.trunc(Number(page)) || 1)
     const offset = (currentPage - 1) * PAGE_SIZE
     return requestPrograms(id, offset).then(({ statusCode, body }) => {
       if (isRateLimited(statusCode, body)) throw rateLimitError()

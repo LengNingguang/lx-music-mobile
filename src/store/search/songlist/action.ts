@@ -47,8 +47,15 @@ const setLists = (results: SearchResult[], page: number, text: string): ListInfo
 
   let listInfo = state.listInfos.all
   const total = Math.max(0, ...totals)
-  if (page == 1 || (total && list.length)) listInfo.total = total
-  else listInfo.total = limit * page
+  if (!list.length) {
+    // 本次没有任何源返回条目：标记汇总流已结束，避免滚动到底反复触发空请求
+    state.maxPages.all = page
+    listInfo.total = page == 1 ? 0 : listInfo.list.length
+  } else {
+    state.maxPages.all = page + 1
+    if (page == 1 || (total && list.length)) listInfo.total = total
+    else listInfo.total = limit * page
+  }
   listInfo.page = page
   list = handleSortList(list, text)
   listInfo.list = page > 1 ? [...listInfo.list, ...list] : list
@@ -60,8 +67,15 @@ const setList = (datas: SearchResult, page: number, text: string): ListInfoItem[
   // console.log(datas.source, datas.list)
   let listInfo = state.listInfos[datas.source]!
   listInfo.list = page == 1 ? datas.list : [...listInfo.list, ...datas.list]
-  if (page == 1 || (datas.total && datas.list.length)) listInfo.total = datas.total
-  else listInfo.total = datas.limit * page
+  if (page > 1 && !datas.list.length) {
+    // 空页即该源已无更多：收敛总数并标记结束，避免 total=limit*page 被无限抬高、滚底反复发空请求
+    listInfo.total = listInfo.list.length
+    state.maxPages[datas.source] = page
+  } else {
+    if (page == 1 || (datas.total && datas.list.length)) listInfo.total = datas.total
+    else listInfo.total = datas.limit * page
+    if (datas.total) state.maxPages[datas.source] = Math.max(1, Math.ceil(datas.total / datas.limit))
+  }
   listInfo.page = page
   listInfo.limit = datas.limit
   state.source = datas.source
