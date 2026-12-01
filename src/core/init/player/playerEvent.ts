@@ -1,4 +1,4 @@
-import { playNext, setMusicUrl } from '@/core/player/player'
+import { playNext, setMusicUrl, getUrlError, clearUrlError } from '@/core/player/player'
 import { setStatusText } from '@/core/player/playStatus'
 import { getPosition, isEmpty, setStop } from '@/plugins/player'
 import { isActive } from '@/utils/tools'
@@ -106,7 +106,7 @@ export default () => {
     if (!isEmpty()) void setStop()
 
     if (isActive()) {
-      setStatusText(global.i18n.t('player__error'))
+      setStatusText(getUrlError() || global.i18n.t('player__error'))
       setTimeout(addDelayNextTimeout)
     } else {
       console.warn('error skip to next')
@@ -117,6 +117,7 @@ export default () => {
   const handleSetPlayInfo = () => {
     retryNum = 0
     prevTimeoutId = null
+    clearUrlError()
     clearDelayNextTimeout()
     clearLoadingTimeout()
   }
