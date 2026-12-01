@@ -11,6 +11,8 @@ const MAX_RETRY = 2
 const MIN_INTERVAL = 1000
 
 const radioMeta = new Map()
+// 已确立的节目总数下界（单调不减）：瞬态空页/短页不能把列表收敛成"到底啦~"
+const radioTotal = new Map()
 
 const rememberRadio = radio => {
   if (!radio || !radio.id) return
@@ -134,14 +136,32 @@ export default {
       }
       if (body.programs.length && body.programs[0].radio) rememberRadio(body.programs[0].radio)
       const programs = body.programs.filter(p => p && p.mainSong && p.mainSong.id)
+      // more 缺失时以"是否满页"推断后续是否还有节目
+      const hasMore = body.more === true || (body.more == null && programs.length >= PAGE_SIZE)
+      // 服务端声明还有节目却返回空页：瞬态异常，重试而非当作终态收敛成"到底啦~"
+      if (!programs.length && hasMore && tryNum < MAX_RETRY) {
+        return new Promise(resolve => setTimeout(resolve, 800 * (tryNum + 1))).then(() => this.getListDetail(id, currentPage, tryNum + 1))
+      }
       const meta = radioMeta.get(id) || {}
       const programCount = Number(meta.programCount) || 0
+      let total
+      if (programCount) {
+        // programCount 已知时以它为准（权威总数，越界页不能抬高）
+        total = programCount
+      } else if (hasMore) {
+        // 后面还有节目：total 至少保证下一页存在，且不低于已确立下界
+        total = Math.max(radioTotal.get(id) || 0, offset + PAGE_SIZE + 1)
+      } else {
+        // 真正的末页：offset+本页条数 即权威总数
+        total = offset + programs.length
+      }
+      if (radioTotal.size > 500) radioTotal.clear()
+      radioTotal.set(id, total)
       return {
         list: programs.map(mapProgram),
         page: currentPage,
         limit: PAGE_SIZE,
-        // programCount 已知时以它为准（越界页不能把 total 抬高）；未知时用当前页做下界估算
-        total: programCount || offset + programs.length + (body.more ? 1 : 0),
+        total,
         source: 'wy_radio',
         info: {
           name: meta.name || '',

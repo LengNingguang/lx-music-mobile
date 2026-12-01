@@ -53,12 +53,26 @@ export const durSec = d => {
   return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : 0
 }
 
-export const searchRaw = async(str, page, limit) => {
-  await init()
-  if (!mixinKey) throw new Error('bili no wbi key')
+const doSearch = async(str, page, limit) => {
   const p = { search_type: 'video', keyword: str, page, pagesize: limit || 30, web_location: 1430650 }
   const q = sign(p)
   const { body } = await httpFetch('https://api.bilibili.com/x/web-interface/wbi/search/type?' + q, { headers: Object.assign({}, BILI_H, { Cookie: cookie }), timeout: 15000 }).promise
+  return body
+}
+
+export const searchRaw = async(str, page, limit) => {
+  await init()
+  if (!mixinKey) throw new Error('bili no wbi key')
+  let body = await doSearch(str, page, limit)
+  // -412/-799 多为 buvid 风控而非真限流：刷新 buvid+密钥重试一次，
+  // 避免被 searchGuard 误判限流后施加 45s 冷却（冷却期内搜索瞬间失败）
+  if (body && (body.code === -412 || body.code === -799)) {
+    // eslint-disable-next-line require-atomic-updates
+    mixinKey = null
+    cookie = ''
+    await init()
+    if (mixinKey) body = await doSearch(str, page, limit)
+  }
   if (body && (body.code === -412 || body.code === -799 || body.code === 429 || /too many|请求被拦截|风控|频繁/.test(body.message || ''))) {
     const e = new Error('bili rate limited'); e.rateLimited = true; throw e
   }

@@ -12,8 +12,13 @@ import { debounce } from '@/utils'
 export const ITEM_HEIGHT = scaleSizeH(36)
 
 export const debounceTipSearch = debounce((keyword: string, source: SearchState['temp_source'], callback: (list: string[]) => void) => {
-  // console.log(reslutList)
-  void musicSdk[source].tipSearch.search(keyword).then(callback)
+  // bili / wy_radio 等源未实现 tipSearch：直接清空联想，避免每 200ms 抛 TypeError
+  const tip = musicSdk[source]?.tipSearch
+  if (!tip || typeof tip.search !== 'function') {
+    callback([])
+    return
+  }
+  void tip.search(keyword).then(callback)
 }, 200)
 
 
