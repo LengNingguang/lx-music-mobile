@@ -83,6 +83,15 @@ export const searchRaw = async(str, page, limit) => {
     if (body.code === -403) mixinKey = null
     throw new Error(`bili search failed: ${body.code} ${body.message || ''}`)
   }
+  // code 0 但首页空结果：多为 buvid 被软风控（B站返成功+空列表而非 -412），
+  // 刷新 buvid+密钥重试一次，避免任意关键词都瞬间"到底啦"且 0 首
+  if (page === 1 && body && body.code === 0 && !(body.data && body.data.result && body.data.result.length)) {
+    // eslint-disable-next-line require-atomic-updates
+    mixinKey = null
+    cookie = ''
+    await init()
+    if (mixinKey) body = await doSearch(str, page, limit)
+  }
   const list = (body && body.data && body.data.result) || []
   return {
     list,
