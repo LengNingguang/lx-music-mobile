@@ -92,6 +92,21 @@ export const versionChars = [
   '데모',
   // ],
 
+  // 前奏 / 片段 / 八音盒（换源易误选的短版/纯音乐变体）
+  // intro_clip: [
+  'intro',
+  '前奏',
+  '片段',
+  'clip',
+  '八音盒',
+  '音乐盒',
+  'music box',
+  'musicbox',
+  '短版',
+  'short ver',
+  'イントロ',
+  // ],
+
   // 速度变化
   // speed: [
   'slowed',

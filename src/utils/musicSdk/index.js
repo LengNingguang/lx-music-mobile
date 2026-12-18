@@ -131,7 +131,13 @@ export const findMusic = async(musicInfo) => {
   const fSinger = filterStr(sortSingle(singer)).toLowerCase()
   const fAlbumName = filterStr(albumName).toLowerCase()
   const fInterval = getIntv(interval)
-  const isEqualsInterval = (intv) => Math.abs((fInterval || intv) - (intv || fInterval)) <= 5
+  const isEqualsInterval = (intv) => {
+    // 两侧时长均已知才严格 ±5；原曲已知而候选缺失（疑似片段翻唱）拒，杜绝旧 || 兜底差 0 的 fail-open；
+    // 原曲时长未知时无法校验，放行交由名字/歌手/专辑判别
+    if (fInterval && intv) return Math.abs(fInterval - intv) <= 5
+    if (fInterval && !intv) return false
+    return true
+  }
   const isEqualsVersionMusicNameChar = (name) => {
     for (const char of versionChars) {
       if (name.includes(char) != fMusicName.includes(char)) return false
@@ -141,8 +147,13 @@ export const findMusic = async(musicInfo) => {
   const isIncludesName = (name) => (fMusicName.includes(name) || name.includes(fMusicName)) && isEqualsVersionMusicNameChar(name)
   const isIncludesSinger = (singer) => fSinger ? (fSinger.includes(singer) || singer.includes(fSinger)) : true
   const isEqualsAlbum = (album) => fAlbumName ? fAlbumName == album : true
+  // 版本标记（翻唱/现场/混音/伴奏/前奏/八音盒等）：原版无标记而候选有标记时重罚，避免换源选到翻唱/前奏录音
+  const hasVersionMark = str => versionChars.some(c => str.includes(c))
+  const origMark = hasVersionMark(String(name).toLowerCase()) || hasVersionMark(String(albumName).toLowerCase())
 
   const result = lists.map(source => {
+    let best = null
+    let bestScore = -Infinity
     for (const item of source.list) {
       item.name = trimStr(item.name)
       item.singer = trimStr(item.singer)
@@ -150,22 +161,29 @@ export const findMusic = async(musicInfo) => {
       item.fMusicName = filterStr(String(item.name ?? '').toLowerCase())
       item.fAlbumName = filterStr(String(item.albumName ?? '').toLowerCase())
       item.fInterval = getIntv(item.interval)
-      // console.log(fMusicName, item.fMusicName, item.source)
       if (!isEqualsInterval(item.fInterval)) {
         item.name = null
         continue
       }
-      if (item.fMusicName == fMusicName && isIncludesSinger(item.fSinger)) return item
+      const nameExact = item.fMusicName == fMusicName
+      const singerInc = isIncludesSinger(item.fSinger)
+      const singerExact = item.fSinger == fSinger
+      // 歌手必须匹配（精确或模糊包含），名字精确或包含——防翻唱（不同歌手）与无关音频
+      if (!singerInc && !singerExact) continue
+      if (!nameExact && !isIncludesName(item.fMusicName)) continue
+      let score = 0
+      if (nameExact) score += 4
+      if (singerExact) score += 2
+      if (isEqualsAlbum(item.fAlbumName)) score += 3
+      if (item.fInterval == fInterval) score += 2
+      const candMark = hasVersionMark(String(item.name).toLowerCase()) || hasVersionMark(String(item.albumName).toLowerCase())
+      if (candMark && !origMark) score -= 6
+      if (score > bestScore) {
+        bestScore = score
+        best = item
+      }
     }
-    for (const item of source.list) {
-      if (item.name == null) continue
-      if (item.fSinger == fSinger && isIncludesName(item.fMusicName)) return item
-    }
-    for (const item of source.list) {
-      if (item.name == null) continue
-      if (isEqualsAlbum(item.fAlbumName) && isIncludesSinger(item.fSinger) && isIncludesName(item.fMusicName)) return item
-    }
-    return null
+    return best
   }).filter(s => s)
   const newResult = []
   if (result.length) {
